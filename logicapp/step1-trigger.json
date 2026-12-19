@@ -1,0 +1,58 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {},
+    "triggers": {
+      "When_an_HTTP_request_is_received": {
+        "type": "Request",
+        "kind": "Http",
+        "inputs": {
+          "schema": {}
+        }
+      }
+    },
+    "actions": {
+      "Is_validation_event": {
+        "type": "If",
+        "expression": {
+          "and": [
+            {
+              "equals": [
+                "@triggerBody()?[0]?['eventType']",
+                "Microsoft.EventGrid.SubscriptionValidationEvent"
+              ]
+            }
+          ]
+        },
+        "actions": {
+          "Reply_to_Event_Grid": {
+            "type": "Response",
+            "kind": "Http",
+            "inputs": {
+              "statusCode": 200,
+              "body": {
+                "validationResponse": "@triggerBody()?[0]?['data']?['validationCode']"
+              }
+            }
+          }
+        },
+        "else": {
+          "actions": {
+            "Reply_OK": {
+              "type": "Response",
+              "kind": "Http",
+              "inputs": {
+                "statusCode": 200
+              },
+              "runAfter": {}
+            }
+          }
+        },
+        "runAfter": {}
+      }
+    },
+    "outputs": {}
+  },
+  "parameters": {}
+}

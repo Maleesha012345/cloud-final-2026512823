@@ -1,0 +1,98 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+      "$connections": {
+        "type": "Object",
+        "defaultValue": {}
+      }
+    },
+    "triggers": {
+      "When_an_HTTP_request_is_received": {
+        "type": "Request",
+        "kind": "Http",
+        "inputs": {
+          "schema": {}
+        }
+      }
+    },
+    "actions": {
+      "Is_validation_event": {
+        "type": "If",
+        "expression": {
+          "and": [
+            {
+              "equals": [
+                "@triggerBody()?[0]?['eventType']",
+                "Microsoft.EventGrid.SubscriptionValidationEvent"
+              ]
+            }
+          ]
+        },
+        "actions": {
+          "Reply_to_Event_Grid": {
+            "type": "Response",
+            "kind": "Http",
+            "inputs": {
+              "statusCode": 200,
+              "body": {
+                "validationResponse": "@triggerBody()?[0]?['data']?['validationCode']"
+              }
+            }
+          }
+        },
+        "else": {
+          "actions": {
+            "Reply_OK": {
+              "type": "Response",
+              "kind": "Http",
+              "inputs": {
+                "statusCode": 200
+              },
+              "runAfter": {}
+            },
+            "Send_alert_email": {
+              "type": "ApiConnection",
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['gmail']['connectionId']"
+                  }
+                },
+                "method": "post",
+                "path": "/v2/Mail",
+                "body": {
+                  "To": "YOUR-EMAIL@gmail.com",
+                  "Subject": "[S05] Nursery ALERT: @{triggerBody()?[0]?['data']?['body']?['temperature']} C, @{triggerBody()?[0]?['data']?['body']?['humidity']} %",
+                  "Body": "<p>S05 Baby Nursery alert from device @{triggerBody()?[0]?['data']?['body']?['deviceId']}</p><p>Temperature: @{triggerBody()?[0]?['data']?['body']?['temperature']} C<br>Humidity: @{triggerBody()?[0]?['data']?['body']?['humidity']} %</p><p>Rule: temperature &gt; 26 AND humidity &gt; 60 (Event Grid filter)<br>Event time: @{triggerBody()?[0]?['eventTime']}</p>",
+                  "IsHtml": true
+                }
+              },
+              "runAfter": {
+                "Reply_OK": [
+                  "Succeeded"
+                ]
+              }
+            }
+          }
+        },
+        "runAfter": {}
+      }
+    },
+    "outputs": {}
+  },
+  "parameters": {
+    "$connections": {
+      "type": "Object",
+      "value": {
+        "gmail": {
+          "id": "/subscriptions/b379e31e-9763-4eb5-90d3-80bd3022339b/providers/Microsoft.Web/locations/koreacentral/managedApis/gmail",
+          "connectionId": "/subscriptions/b379e31e-9763-4eb5-90d3-80bd3022339b/resourceGroups/rg-cloud-final-s05-2026512823/providers/Microsoft.Web/connections/gmail",
+          "connectionName": "gmail",
+          "connectionProperties": {}
+        }
+      }
+    }
+  }
+}

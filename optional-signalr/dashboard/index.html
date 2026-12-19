@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S05 Baby Nursery Dashboard - 2026512823</title>
+<style>
+  body { font-family: Segoe UI, Arial, sans-serif; margin: 0; background: #f4f6f9; color: #222; }
+  header { background: #1f3b63; color: #fff; padding: 16px 24px; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; font-size: 13px; opacity: 0.85; }
+  main { padding: 20px 24px; max-width: 1000px; }
+  .card { background: #fff; border-radius: 10px; padding: 16px 20px; margin-bottom: 18px;
+          box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+  .latest { display: flex; gap: 30px; flex-wrap: wrap; align-items: center; }
+  .big { font-size: 34px; font-weight: bold; }
+  .label { font-size: 12px; color: #666; text-transform: uppercase; }
+  .badge { display: inline-block; padding: 6px 12px; border-radius: 16px; font-weight: bold; color: #fff; }
+  /* Status colours (card S05 bands) */
+  .COMFORTABLE              { background: #2e7d32; }
+  .SLIGHTLY-UNCOMFORTABLE   { background: #f9a825; color: #222; }
+  .UNCOMFORTABLE            { background: #ef6c00; }
+  .VERY-UNCOMFORTABLE       { background: #c62828; }
+  .counters { display: flex; gap: 12px; flex-wrap: wrap; }
+  .counter { flex: 1; min-width: 150px; text-align: center; border-radius: 8px; padding: 10px; color: #fff; }
+  .counter .num { font-size: 30px; font-weight: bold; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #e3e3e3; }
+  th { background: #eef1f5; }
+  #info { font-size: 12px; color: #666; }
+</style>
+</head>
+<body>
+<header>
+  <h1>S05 Baby Nursery - Live Dashboard</h1>
+  <p>Device s05-2026512823 &middot; Maleesha Mahanama (2026512823) &middot; Cloud Computing Final Project</p>
+</header>
+<main>
+  <div class="card">
+    <div class="label">Latest reading</div>
+    <div class="latest">
+      <div><div class="label">Temperature</div><div class="big" id="t">--</div></div>
+      <div><div class="label">Humidity</div><div class="big" id="h">--</div></div>
+      <div><div class="label">Discomfort Index</div><div class="big" id="di">--</div></div>
+      <div><div class="label">Status</div><span class="badge" id="st">--</span></div>
+    </div>
+    <p id="info">Loading...</p>
+    <p id="live">SignalR: connecting...</p>
+  </div>
+
+  <div class="card">
+    <div class="label">Widget: readings per status since this page was opened</div>
+    <div class="counters">
+      <div class="counter COMFORTABLE"><div class="num" id="c-COMFORTABLE">0</div>COMFORTABLE</div>
+      <div class="counter SLIGHTLY-UNCOMFORTABLE"><div class="num" id="c-SLIGHTLY-UNCOMFORTABLE">0</div>SLIGHTLY UNCOMFORTABLE</div>
+      <div class="counter UNCOMFORTABLE"><div class="num" id="c-UNCOMFORTABLE">0</div>UNCOMFORTABLE</div>
+      <div class="counter VERY-UNCOMFORTABLE"><div class="num" id="c-VERY-UNCOMFORTABLE">0</div>VERY UNCOMFORTABLE</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="label">Last 20 readings (newest first)</div>
+    <table>
+      <thead><tr><th>Time</th><th>Temp (&deg;C)</th><th>Humidity (%)</th><th>Discomfort Index</th><th>Status</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</main>
+
+<!-- SignalR browser client (live push) -->
+<script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
+<script>
+// getReadings HTTP API (anonymous, CORS allows this page)
+const API_URL = "https://func-s05-2026512823-gdhzbybtcuf5fwdq.koreacentral-01.azurewebsites.net/api/getReadings";
+const REFRESH_MS = 10000;           // ask the API every 10 seconds
+
+const seen = new Set();             // timestamps we have already shown
+let firstLoad = true;               // readings that existed before opening are NOT counted
+const counts = { "COMFORTABLE": 0, "SLIGHTLY UNCOMFORTABLE": 0, "UNCOMFORTABLE": 0, "VERY UNCOMFORTABLE": 0 };
+
+// "SLIGHTLY UNCOMFORTABLE" -> "SLIGHTLY-UNCOMFORTABLE" (used as CSS class / element id)
+function cssName(status) { return String(status).replace(/ /g, "-"); }
+
+// Cosmos timestamps are UTC; add "Z" if missing so the browser shows Korean time
+function toLocalTime(ts) {
+  const text = String(ts);
+  return new Date(text.endsWith("Z") ? text : text + "Z").toLocaleString();
+}
+
+function showLatest(r) {
+  document.getElementById("t").textContent = r.temperature + " \u00B0C";
+  document.getElementById("h").textContent = r.humidity + " %";
+  document.getElementById("di").textContent = r.discomfortIndex;
+  const st = document.getElementById("st");
+  st.textContent = r.status;
+  st.className = "badge " + cssName(r.status);
+}
+
+function showTable(readings) {
+  const rows = readings.map(r =>
+    `<tr><td>${toLocalTime(r.timestamp)}</td><td>${r.temperature}</td>` +
+    `<td>${r.humidity}</td><td>${r.discomfortIndex}</td>` +
+    `<td><span class="badge ${cssName(r.status)}">${r.status}</span></td></tr>`);
+  document.getElementById("rows").innerHTML = rows.join("");
+}
+
+function updateCounters(readings) {
+  for (const r of readings) {
+    if (seen.has(r.timestamp)) continue;        // already handled
+    seen.add(r.timestamp);
+    if (!firstLoad && r.status in counts) counts[r.status]++;   // count only NEW readings
+  }
+  firstLoad = false;
+  for (const s in counts) document.getElementById("c-" + cssName(s)).textContent = counts[s];
+}
+
+async function refresh() {
+  try {
+    const response = await fetch(API_URL);
+    const readings = await response.json();     // newest first
+    if (readings.length > 0) showLatest(readings[0]);
+    showTable(readings);
+    updateCounters(readings);
+    document.getElementById("info").textContent = "Last update: " + new Date().toLocaleTimeString();
+  } catch (err) {
+    document.getElementById("info").textContent = "Could not load data: " + err.message;
+  }
+}
+
+refresh();
+setInterval(refresh, REFRESH_MS);   // backup: polling still works if SignalR is down
+
+// SignalR: the Function pushes "newReading" the moment a reading is saved
+const NEGOTIATE_BASE = API_URL.replace("/getReadings", "");   // .../api -> calls .../api/negotiate
+if (window.signalR) {
+  const connection = new signalR.HubConnectionBuilder()
+    .withUrl(NEGOTIATE_BASE)
+    .withAutomaticReconnect()
+    .build();
+  connection.on("newReading", reading => {
+    showLatest(reading);   // update the big numbers at once
+    refresh();             // reload table + counters
+  });
+  connection.start()
+    .then(() => document.getElementById("live").textContent = "LIVE (SignalR connected)")
+    .catch(err => document.getElementById("live").textContent = "SignalR not connected: " + err.message);
+}
+</script>
+</body>
+</html>

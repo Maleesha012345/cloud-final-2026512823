@@ -1,0 +1,25 @@
+{
+  "bindings": [
+    {
+      "authLevel": "anonymous",
+      "type": "httpTrigger",
+      "direction": "in",
+      "name": "req",
+      "methods": ["get"]
+    },
+    {
+      "type": "http",
+      "direction": "out",
+      "name": "res"
+    },
+    {
+      "type": "cosmosDB",
+      "direction": "in",
+      "name": "readings",
+      "databaseName": "NurseryDB",
+      "containerName": "Readings",
+      "connection": "COSMOS_CONNECTION",
+      "sqlQuery": "SELECT TOP 20 c.deviceId, c.scenario, c.temperature, c.humidity, c.discomfortIndex, c.status, c.timestamp FROM c ORDER BY c._ts DESC"
+    }
+  ]
+}
