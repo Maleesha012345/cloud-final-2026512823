@@ -11,7 +11,7 @@ The cloud calculates the **discomfort index**, stores every reading, shows it **
 (Azure SignalR), draws a history chart (extension C3), emails an alert when the room is too hot **and** humid,
 and warns when the device goes silent.
 
-**Demo video (≤ 5 min):** VIDEO-LINK-HERE
+**Demo video (≤ 5 min):** https://drive.google.com/file/d/1FvTNMRVhcN9uI7a2y_-UGQm4T84Slqwi/view?usp=drive_link
 
 ## 2. Architecture
 ```
