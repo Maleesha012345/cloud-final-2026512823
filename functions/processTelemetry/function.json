@@ -17,6 +17,13 @@
       "containerName": "Readings",
       "connection": "COSMOS_CONNECTION",
       "createIfNotExists": false
+    },
+    {
+      "type": "signalR",
+      "name": "signalRMessages",
+      "hubName": "nursery",
+      "connectionStringSetting": "AzureSignalRConnectionString",
+      "direction": "out"
     }
   ]
 }

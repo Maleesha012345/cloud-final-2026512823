@@ -52,3 +52,6 @@
   (disableLocalAuth=true) -> Function's Event Hub trigger got InvalidSignature, listener unable to start.
   Fix: Shared access policies -> Allow, app setting rebuilt from service policy via Cloud Shell, restart.
   Backlog processed; readings from 19 Dec now in Cosmos (12:20 AM 20 Dec).
+- 1 AM 20 Dec: GitHub repo github.com/Maleesha012345/cloud-final-2026512823 created; all files + README + .gitignore uploaded.
+- MORNING TODO: silent-alert email screenshot, blur + upload screenshots to docs/evidence, demo video (<=5 min),
+  optional SignalR (optional-signalr/) + extension, regenerate device key after grading.

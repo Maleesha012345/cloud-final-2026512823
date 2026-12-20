@@ -1,0 +1,25 @@
+{
+  "bindings": [
+    {
+      "authLevel": "anonymous",
+      "type": "httpTrigger",
+      "direction": "in",
+      "name": "req",
+      "methods": ["get"]
+    },
+    {
+      "type": "http",
+      "direction": "out",
+      "name": "res"
+    },
+    {
+      "type": "cosmosDB",
+      "name": "history",
+      "direction": "in",
+      "databaseName": "NurseryDB",
+      "containerName": "Readings",
+      "connection": "COSMOS_CONNECTION",
+      "sqlQuery": "SELECT c.timestamp, c.temperature, c.humidity, c.discomfortIndex, c.status FROM c WHERE c.timestamp >= {from} AND c.timestamp <= {to} ORDER BY c.timestamp ASC"
+    }
+  ]
+}

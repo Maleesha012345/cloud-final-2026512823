@@ -1,5 +1,5 @@
 // S05 Baby Nursery - processTelemetry
-// IoT Hub (built-in events endpoint) -> calculate discomfortIndex + status -> Cosmos DB
+// IoT Hub (built-in events endpoint) -> calculate discomfortIndex + status -> Cosmos DB + SignalR (live dashboard)
 const crypto = require("crypto");
 
 // Card S05: discomfortIndex = 0.81*T + 0.01*RH*(0.99*T - 14.3) + 46.3, rounded to 2 decimals
@@ -58,6 +58,12 @@ module.exports = async function (context, IoTHubMessages) {
 
   context.bindings.outputDocuments = documents;   // Cosmos DB output binding
   context.log(`Saved ${documents.length} document(s) to Cosmos DB.`);
+
+  // SignalR output binding: push each new reading (with discomfortIndex + status) to the dashboard
+  context.bindings.signalRMessages = documents.map(doc => ({
+    target: "newReading",
+    arguments: [doc]
+  }));
 };
 
 module.exports.calcDiscomfortIndex = calcDiscomfortIndex;

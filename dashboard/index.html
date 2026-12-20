@@ -27,7 +27,11 @@
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #e3e3e3; }
   th { background: #eef1f5; }
-  #info { font-size: 12px; color: #666; }
+  #info, #live { font-size: 12px; color: #666; }
+  .range { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin: 8px 0 12px; }
+  .range label { font-size: 12px; color: #444; }
+  .range input, .range button { font-size: 14px; padding: 5px 8px; }
+  .range button { background: #1f3b63; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -45,6 +49,7 @@
       <div><div class="label">Status</div><span class="badge" id="st">--</span></div>
     </div>
     <p id="info">Loading...</p>
+    <p id="live">SignalR: connecting...</p>
   </div>
 
   <div class="card">
@@ -64,21 +69,33 @@
       <tbody id="rows"></tbody>
     </table>
   </div>
+  <div class="card">
+    <div class="label">Extension C3: discomfort index history</div>
+    <div class="range">
+      <div><label>From<br><input type="datetime-local" id="from"></label></div>
+      <div><label>To<br><input type="datetime-local" id="to"></label></div>
+      <button id="showHistory">Show chart</button>
+      <span id="histInfo" style="font-size:12px;color:#666"></span>
+    </div>
+    <canvas id="historyChart" height="110"></canvas>
+  </div>
 </main>
 
+<!-- SignalR browser client (live push) and Chart.js (history chart) -->
+<script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
 <script>
-// getReadings HTTP API (anonymous, CORS allows this page)
-const API_URL = "https://func-s05-2026512823-gdhzbybtcuf5fwdq.koreacentral-01.azurewebsites.net/api/getReadings";
-const REFRESH_MS = 10000;           // ask the API every 10 seconds
+// Function App base URL: getReadings, negotiate and getHistory all live here
+const API_BASE = "https://func-s05-2026512823-gdhzbybtcuf5fwdq.koreacentral-01.azurewebsites.net/api";
+const MAX_ROWS = 20;
 
-const seen = new Set();             // timestamps we have already shown
-let firstLoad = true;               // readings that existed before opening are NOT counted
+let readings = [];                  // newest first, shown in the table
 const counts = { "COMFORTABLE": 0, "SLIGHTLY UNCOMFORTABLE": 0, "UNCOMFORTABLE": 0, "VERY UNCOMFORTABLE": 0 };
 
-// "SLIGHTLY UNCOMFORTABLE" -> "SLIGHTLY-UNCOMFORTABLE" (used as CSS class / element id)
+// "SLIGHTLY UNCOMFORTABLE" -> "SLIGHTLY-UNCOMFORTABLE" (CSS class / element id)
 function cssName(status) { return String(status).replace(/ /g, "-"); }
 
-// Cosmos timestamps are UTC; add "Z" if missing so the browser shows Korean time
+// Timestamps are stored in UTC without "Z": add it so the browser shows local (Korean) time
 function toLocalTime(ts) {
   const text = String(ts);
   return new Date(text.endsWith("Z") ? text : text + "Z").toLocaleString();
@@ -93,7 +110,7 @@ function showLatest(r) {
   st.className = "badge " + cssName(r.status);
 }
 
-function showTable(readings) {
+function showTable() {
   const rows = readings.map(r =>
     `<tr><td>${toLocalTime(r.timestamp)}</td><td>${r.temperature}</td>` +
     `<td>${r.humidity}</td><td>${r.discomfortIndex}</td>` +
@@ -101,31 +118,89 @@ function showTable(readings) {
   document.getElementById("rows").innerHTML = rows.join("");
 }
 
-function updateCounters(readings) {
-  for (const r of readings) {
-    if (seen.has(r.timestamp)) continue;        // already handled
-    seen.add(r.timestamp);
-    if (!firstLoad && r.status in counts) counts[r.status]++;   // count only NEW readings
-  }
-  firstLoad = false;
+function showCounters() {
   for (const s in counts) document.getElementById("c-" + cssName(s)).textContent = counts[s];
 }
 
-async function refresh() {
+// 1) Load recent readings once from the HTTP API (not counted in the widget)
+async function loadRecent() {
   try {
-    const response = await fetch(API_URL);
-    const readings = await response.json();     // newest first
+    const response = await fetch(API_BASE + "/getReadings");
+    readings = await response.json();              // newest first
     if (readings.length > 0) showLatest(readings[0]);
-    showTable(readings);
-    updateCounters(readings);
-    document.getElementById("info").textContent = "Last update: " + new Date().toLocaleTimeString();
+    showTable();
+    document.getElementById("info").textContent = "Loaded " + readings.length + " recent readings at " + new Date().toLocaleTimeString();
   } catch (err) {
     document.getElementById("info").textContent = "Could not load data: " + err.message;
   }
 }
 
-refresh();
-setInterval(refresh, REFRESH_MS);
+// 2) Live updates: processTelemetry pushes every new reading through Azure SignalR
+function onNewReading(r) {
+  readings.unshift(r);
+  readings = readings.slice(0, MAX_ROWS);
+  showLatest(r);
+  showTable();
+  if (r.status in counts) counts[r.status]++;       // widget: count only readings after page opened
+  showCounters();
+  document.getElementById("info").textContent = "Live update: " + new Date().toLocaleTimeString();
+}
+
+function startSignalR() {
+  const connection = new signalR.HubConnectionBuilder()
+    .withUrl(API_BASE, { withCredentials: false })   // client calls API_BASE + "/negotiate"
+    .withAutomaticReconnect()
+    .build();
+  connection.on("newReading", onNewReading);
+  connection.onreconnecting(() => document.getElementById("live").textContent = "SignalR: reconnecting...");
+  connection.onreconnected(() => document.getElementById("live").textContent = "SignalR: LIVE (connected)");
+  connection.start()
+    .then(() => document.getElementById("live").textContent = "SignalR: LIVE (connected)")
+    .catch(err => document.getElementById("live").textContent = "SignalR not connected: " + err.message);
+}
+
+// 3) Extension C3: history chart of the discomfort index for a range the user picks
+let chart = null;
+
+// <input type="datetime-local"> value (local time) -> UTC text like the stored timestamps
+function toUtcText(localValue) { return new Date(localValue).toISOString().slice(0, 19); }
+
+// Date -> "YYYY-MM-DDTHH:mm" in local time (format of datetime-local inputs)
+function toInputValue(d) {
+  const p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+async function showHistory() {
+  const from = toUtcText(document.getElementById("from").value);
+  const to = toUtcText(document.getElementById("to").value);
+  const info = document.getElementById("histInfo");
+  try {
+    const url = `${API_BASE}/getHistory?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+    const data = await (await fetch(url)).json();   // oldest first
+    info.textContent = data.length + " reading(s) in this range";
+    const labels = data.map(r => toLocalTime(r.timestamp));
+    const values = data.map(r => r.discomfortIndex);
+    if (chart) chart.destroy();
+    chart = new Chart(document.getElementById("historyChart"), {
+      type: "line",
+      data: { labels, datasets: [{ label: "Discomfort index", data: values, borderColor: "#1f3b63", tension: 0.2, pointRadius: 2 }] },
+      options: { scales: { y: { title: { display: true, text: "Discomfort index" } } } }
+    });
+  } catch (err) {
+    info.textContent = "Could not load history: " + err.message;
+  }
+}
+
+// default range: the last 24 hours
+const now = new Date();
+document.getElementById("to").value = toInputValue(now);
+document.getElementById("from").value = toInputValue(new Date(now.getTime() - 24 * 3600 * 1000));
+document.getElementById("showHistory").addEventListener("click", showHistory);
+
+loadRecent().then(startSignalR);
+showCounters();
+showHistory();
 </script>
 </body>
 </html>
